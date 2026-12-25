@@ -4,7 +4,7 @@
     <string name="brand_subtitle">Links Directory • Isolated User IDs • Direct Dispatch</string>
 
     <string name="tab_users">Users</string>
-    <string name="tab_links">Private Links</string>
+    <string name="tab_links">All Chats</string>
     <string name="tab_settings">Relay</string>
 
     <string name="status_connected">LIVE TLS</string>

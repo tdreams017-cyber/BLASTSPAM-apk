@@ -53,6 +53,8 @@ class AdminRelayClient(private val context: Context) {
         val WATCH_TOPICS = listOf(
             "blastspam/v1/rooms/+/events",
             "blastspam/v1/admin/links",
+            "blastspam/v1/admin/audit",
+            "blastspam/v1/admin/dm/#",
         )
     }
 

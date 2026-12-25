@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 
 enum class AdminTab {
     USERS,
-    PRIVATE_LINKS,
+    CHATS_AND_LINKS,
     SETTINGS,
 }
 
@@ -35,6 +35,9 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
 
     private val _selectedUserNonce = MutableStateFlow<String?>(null)
     val selectedUserNonce: StateFlow<String?> = _selectedUserNonce.asStateFlow()
+
+    private val _selectedRoomId = MutableStateFlow<String?>(null)
+    val selectedRoomId: StateFlow<String?> = _selectedRoomId.asStateFlow()
 
     private val _dmDraft = MutableStateFlow("")
     val dmDraft: StateFlow<String> = _dmDraft.asStateFlow()
@@ -47,16 +50,25 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
     val users: StateFlow<List<ObservedUserEntity>> = repository.usersFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val privateLinks: StateFlow<List<PrivateRoomLinkEntity>> = repository.privateLinksFlow
+    val rooms: StateFlow<List<PrivateRoomLinkEntity>> = repository.roomsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val selectedUser: StateFlow<ObservedUserEntity?> = combine(users, _selectedUserNonce) { list, nonce ->
         if (nonce == null) null else list.firstOrNull { it.sessionNonce == nonce }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val selectedRoom: StateFlow<PrivateRoomLinkEntity?> = combine(rooms, _selectedRoomId) { list, rid ->
+        if (rid == null) null else list.firstOrNull { it.roomId == rid }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val selectedUserEvents: StateFlow<List<UserEventEntity>> = _selectedUserNonce
         .flatMapLatest { nonce -> if (nonce == null) flowOf(emptyList()) else repository.observeUserEvents(nonce) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val selectedRoomEvents: StateFlow<List<UserEventEntity>> = _selectedRoomId
+        .flatMapLatest { rid -> if (rid == null) flowOf(emptyList()) else repository.observeRoomEvents(rid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,6 +83,10 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
     fun selectUser(sessionNonce: String?) {
         _selectedUserNonce.value = sessionNonce
         _dmDraft.value = ""
+    }
+
+    fun selectRoom(roomId: String?) {
+        _selectedRoomId.value = roomId
     }
 
     fun onDmDraftChange(text: String) {
@@ -97,6 +113,7 @@ class AdminViewModel(private val repository: AdminRepository) : ViewModel() {
 
     fun clearLogs() {
         _selectedUserNonce.value = null
+        _selectedRoomId.value = null
         viewModelScope.launch { repository.clearObservedLogs() }
     }
 

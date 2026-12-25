@@ -31,14 +31,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,15 +107,24 @@ fun AdminDashboardScreen(viewModel: AdminViewModel) {
     val tab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val users by viewModel.users.collectAsStateWithLifecycle()
-    val links by viewModel.privateLinks.collectAsStateWithLifecycle()
+    val rooms by viewModel.rooms.collectAsStateWithLifecycle()
     val selectedUser by viewModel.selectedUser.collectAsStateWithLifecycle()
+    val selectedRoom by viewModel.selectedRoom.collectAsStateWithLifecycle()
     val selectedEvents by viewModel.selectedUserEvents.collectAsStateWithLifecycle()
+    val selectedRoomEvents by viewModel.selectedRoomEvents.collectAsStateWithLifecycle()
     val selectedDms by viewModel.selectedUserDms.collectAsStateWithLifecycle()
     val dmDraft by viewModel.dmDraft.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
-    BackHandler(enabled = tab == AdminTab.USERS && selectedUser != null) {
-        viewModel.selectUser(null)
+    val hasDetailSelected = (tab == AdminTab.USERS && selectedUser != null) ||
+        (tab == AdminTab.CHATS_AND_LINKS && selectedRoom != null)
+
+    BackHandler(enabled = hasDetailSelected) {
+        when (tab) {
+            AdminTab.USERS -> viewModel.selectUser(null)
+            AdminTab.CHATS_AND_LINKS -> viewModel.selectRoom(null)
+            AdminTab.SETTINGS -> Unit
+        }
     }
 
     val copyText: (String) -> Unit = { txt ->
@@ -132,8 +143,13 @@ fun AdminDashboardScreen(viewModel: AdminViewModel) {
                     titleContentColor = AdminWhite,
                 ),
                 navigationIcon = {
-                    if (tab == AdminTab.USERS && selectedUser != null) {
-                        IconButton(onClick = { viewModel.selectUser(null) }) {
+                    if (hasDetailSelected) {
+                        IconButton(
+                            onClick = {
+                                if (tab == AdminTab.USERS) viewModel.selectUser(null)
+                                else if (tab == AdminTab.CHATS_AND_LINKS) viewModel.selectRoom(null)
+                            },
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AdminWhite)
                         }
                     } else {
@@ -189,10 +205,10 @@ fun AdminDashboardScreen(viewModel: AdminViewModel) {
                     modifier = Modifier.testTag("tab_users"),
                 )
                 NavigationBarItem(
-                    selected = tab == AdminTab.PRIVATE_LINKS,
-                    onClick = { viewModel.selectTab(AdminTab.PRIVATE_LINKS) },
-                    icon = { Icon(Icons.Default.Link, contentDescription = stringResource(R.string.tab_links)) },
-                    label = { Text("${stringResource(R.string.tab_links)} (${links.size})") },
+                    selected = tab == AdminTab.CHATS_AND_LINKS,
+                    onClick = { viewModel.selectTab(AdminTab.CHATS_AND_LINKS) },
+                    icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = stringResource(R.string.tab_links)) },
+                    label = { Text("${stringResource(R.string.tab_links)} (${rooms.size})") },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = AdminWhite,
                         selectedTextColor = AdminElectricPurple,
@@ -275,11 +291,48 @@ fun AdminDashboardScreen(viewModel: AdminViewModel) {
                     }
                 }
 
-                AdminTab.PRIVATE_LINKS -> {
-                    PrivateLinksDirectoryPane(
-                        links = links,
-                        onCopy = copyText,
-                    )
+                AdminTab.CHATS_AND_LINKS -> {
+                    if (isWide) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            AllRoomsListPane(
+                                rooms = rooms,
+                                selectedRoomId = selectedRoom?.roomId,
+                                onSelectRoom = { viewModel.selectRoom(it.roomId) },
+                                onCopyLink = copyText,
+                                modifier = Modifier.width(340.dp).fillMaxHeight(),
+                            )
+                            VerticalDivider(color = AdminDivider)
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                val r = selectedRoom
+                                if (r != null) {
+                                    RoomConversationPane(
+                                        room = r,
+                                        events = selectedRoomEvents,
+                                        onCopyLink = copyText,
+                                    )
+                                } else {
+                                    EmptyCenterNotice(stringResource(R.string.links_empty))
+                                }
+                            }
+                        }
+                    } else {
+                        val r = selectedRoom
+                        if (r == null) {
+                            AllRoomsListPane(
+                                rooms = rooms,
+                                selectedRoomId = null,
+                                onSelectRoom = { viewModel.selectRoom(it.roomId) },
+                                onCopyLink = copyText,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            RoomConversationPane(
+                                room = r,
+                                events = selectedRoomEvents,
+                                onCopyLink = copyText,
+                            )
+                        }
+                    }
                 }
 
                 AdminTab.SETTINGS -> {
@@ -420,7 +473,6 @@ private fun UserDetailAndDmPane(
     onSendDm: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        // Admin-only User Header
         Surface(
             color = AdminObsidian,
             border = BorderStroke(1.dp, AdminDivider),
@@ -440,10 +492,7 @@ private fun UserDetailAndDmPane(
                         style = MaterialTheme.typography.titleLarge,
                         color = AdminElectricPurple,
                     )
-                    Surface(
-                        color = AdminDeepPurple,
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
+                    Surface(color = AdminDeepPurple, shape = RoundedCornerShape(999.dp)) {
                         Text(
                             text = "${user.messageCount} msgs",
                             style = MaterialTheme.typography.labelSmall,
@@ -461,7 +510,6 @@ private fun UserDetailAndDmPane(
             }
         }
 
-        // Combined Activity + Sent Admin DMs list
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -479,12 +527,21 @@ private fun UserDetailAndDmPane(
                 }
                 items(dms, key = { it.dmId }) { dm ->
                     Surface(
-                        color = AdminDeepPurple,
+                        color = if (dm.fromAdmin) AdminDeepPurple else AdminDarkGrey,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, AdminNeonPurple.copy(alpha = 0.5f)),
+                        border = BorderStroke(
+                            1.dp,
+                            if (dm.fromAdmin) AdminNeonPurple.copy(alpha = 0.55f) else AdminDivider,
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = if (dm.fromAdmin) "ADMIN → ${user.adminUserId}" else "${user.adminUserId} → ADMIN",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AdminElectricPurple,
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(dm.text, style = MaterialTheme.typography.bodyLarge, color = AdminWhite)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -511,36 +568,10 @@ private fun UserDetailAndDmPane(
             }
 
             items(events, key = { it.eventId }) { ev ->
-                Surface(
-                    color = AdminDarkGrey,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, AdminDivider),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "${ev.adminUserId} • ${ev.msgType}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AdminElectricPurple,
-                            )
-                            Text(
-                                text = formatClock(ev.timestamp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AdminMutedGrey,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(ev.previewText, style = MaterialTheme.typography.bodyMedium, color = AdminWhite)
-                    }
-                }
+                EventBubbleCard(ev)
             }
         }
 
-        // Send Private Message Bar
         HorizontalDivider(color = AdminDivider)
         Surface(color = AdminObsidian, modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -580,100 +611,197 @@ private fun UserDetailAndDmPane(
 }
 
 @Composable
-private fun PrivateLinksDirectoryPane(
-    links: List<PrivateRoomLinkEntity>,
-    onCopy: (String) -> Unit,
+private fun AllRoomsListPane(
+    rooms: List<PrivateRoomLinkEntity>,
+    selectedRoomId: String?,
+    onSelectRoom: (PrivateRoomLinkEntity) -> Unit,
+    onCopyLink: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Explicit Read-Only Enforcement Banner (Admin CANNOT enter private rooms)
-        Surface(
-            color = AdminDeepPurple,
-            border = BorderStroke(1.dp, AdminNeonPurple.copy(alpha = 0.6f)),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(12.dp),
-            ) {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = AdminElectricPurple)
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.links_readonly_banner),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AdminWhite,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-
-        if (links.isEmpty()) {
+    if (rooms.isEmpty()) {
+        Box(modifier = modifier) {
             EmptyCenterNotice(stringResource(R.string.links_empty))
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(rooms, key = { it.roomId }) { room ->
+            val selected = room.roomId == selectedRoomId
+            Surface(
+                color = if (selected) AdminDeepPurple else AdminDarkGrey,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, if (selected) AdminNeonPurple else AdminDivider),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onSelectRoom(room) }
+                    .testTag("admin_room_${room.roomId}"),
             ) {
-                items(links, key = { it.roomId }) { link ->
-                    Surface(
-                        color = AdminDarkGrey,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, AdminDivider),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("private_link_${link.roomId}"),
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = "${stringResource(R.string.links_room_id)}: ${link.roomId}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AdminElectricPurple,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = if (room.isPublic) Icons.Default.Public else Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = AdminElectricPurple,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (room.isPublic) "Public SPAM" else "Private • ${room.roomId.take(10)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = AdminWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = formatClock(room.lastActivityAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AdminMutedGrey,
+                        )
+                    }
+                    if (room.lastMessagePreview.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = room.lastMessagePreview,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AdminMutedGrey,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!room.isPublic) {
+                        val link = room.inviteUri ?: "blastspam://join/${room.roomId}"
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = link,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AdminElectricPurple,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { onCopyLink(link) }) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = stringResource(R.string.links_copy),
+                                    tint = AdminElectricPurple,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                                Text(
-                                    text = "${link.packetCount} pkts • ${formatClock(link.lastActivityAt)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AdminMutedGrey,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            val displayLink = link.inviteUri ?: "blastspam://join/${link.roomId}"
-                            Surface(
-                                color = AdminObsidian,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, AdminDivider),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = if (link.inviteUri != null) displayLink else "$displayLink\n${stringResource(R.string.links_key_missing)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (link.inviteUri != null) AdminWhite else AdminMutedGrey,
-                                    modifier = Modifier.padding(10.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = { onCopy(displayLink) },
-                                border = BorderStroke(1.dp, AdminNeonPurple.copy(alpha = 0.6f)),
-                                modifier = Modifier.height(48.dp),
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, tint = AdminElectricPurple, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.links_copy), color = AdminWhite)
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoomConversationPane(
+    room: PrivateRoomLinkEntity,
+    events: List<UserEventEntity>,
+    onCopyLink: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            color = AdminObsidian,
+            border = BorderStroke(1.dp, AdminDivider),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = if (room.isPublic) "Public SPAM" else "Private Room • ${room.roomId}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AdminWhite,
+                )
+                if (!room.isPublic) {
+                    val link = room.inviteUri ?: "blastspam://join/${room.roomId}"
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = link,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AdminElectricPurple,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { onCopyLink(link) }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.links_copy), tint = AdminNeonPurple)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (events.isEmpty()) {
+            EmptyCenterNotice("No messages captured in this room yet.")
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(events, key = { it.eventId }) { ev ->
+                    EventBubbleCard(ev)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventBubbleCard(ev: UserEventEntity) {
+    Surface(
+        color = AdminDarkGrey,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, AdminDivider),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "${ev.adminUserId} • ${ev.roomId.take(10)} • ${ev.msgType}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AdminElectricPurple,
+                )
+                Text(
+                    text = formatClock(ev.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AdminMutedGrey,
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = ev.previewText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = if (ev.isDeleted) FontStyle.Italic else FontStyle.Normal,
+                color = if (ev.isDeleted) AdminMutedGrey else AdminWhite,
+            )
+            if (ev.isEdited && !ev.isDeleted) {
+                Text("(edited)", style = MaterialTheme.typography.labelSmall, color = AdminMutedGrey)
             }
         }
     }

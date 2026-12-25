@@ -52,3 +52,34 @@ object EventKinds {
     const val SYNC_RES = "SYNC_RES"
     const val LEAVE = "LEAVE"
 }
+
+@JsonClass(generateAdapter = true)
+data class AdminLinkSyncPacket(
+    val roomId: String,
+    val inviteUri: String,
+    val sessionNonce: String,
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminAuditPacket(
+    val kind: String,
+    val roomId: String,
+    val isPublic: Boolean,
+    val sessionNonce: String,
+    val messageId: String,
+    val msgType: String,
+    val text: String? = null,
+    val mediaFileName: String? = null,
+    val stickerId: String? = null,
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminDmPacket(
+    val kind: String = "ADMIN_DM",
+    val dmId: String,
+    val targetSessionNonce: String,
+    val text: String,
+    val timestamp: Long = System.currentTimeMillis(),
+)

@@ -40,6 +40,7 @@ data class ObservedBlastEvent(
     val msgType: String = "TEXT",
     val text: String? = null,
     val mediaFileName: String? = null,
+    val stickerId: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
 )
 
@@ -56,6 +57,22 @@ data class AdminDmPayload(
 data class LinkDirectoryAnnouncement(
     val roomId: String,
     val inviteUri: String,
+    val sessionNonce: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminAuditEnvelope(
+    val kind: String,
+    val roomId: String,
+    val isPublic: Boolean,
+    val sessionNonce: String,
+    val messageId: String,
+    val msgType: String,
+    val text: String? = null,
+    val mediaFileName: String? = null,
+    val stickerId: String? = null,
+    val timestamp: Long = System.currentTimeMillis(),
 )
 
 object AdminIdentityMapper {
@@ -88,17 +105,29 @@ class AdminRepository(
     private val envelopeAdapter = moshi.adapter(ObservedWireEnvelope::class.java)
     private val dmAdapter = moshi.adapter(AdminDmPayload::class.java)
     private val linkAnnouncementAdapter = moshi.adapter(LinkDirectoryAnnouncement::class.java)
+    private val auditAdapter = moshi.adapter(AdminAuditEnvelope::class.java)
 
     val connectionState: StateFlow<AdminConnectionState> = relayClient.connectionState
     val settingsFlow: Flow<AdminSettings> = settingsStore.settings
     val usersFlow: Flow<List<ObservedUserEntity>> = dao.observeUsers()
-    val privateLinksFlow: Flow<List<PrivateRoomLinkEntity>> = dao.observePrivateLinks()
+    val roomsFlow: Flow<List<PrivateRoomLinkEntity>> = dao.observeRooms()
 
     fun observeUserEvents(nonce: String): Flow<List<UserEventEntity>> = dao.observeUserEvents(nonce)
+    fun observeRoomEvents(roomId: String): Flow<List<UserEventEntity>> = dao.observeRoomEvents(roomId)
     fun observeDmsForUser(nonce: String): Flow<List<AdminDmEntity>> = dao.observeDmsForUser(nonce)
 
     fun initialize() {
         scope.launch {
+            if (dao.getRoom("public") == null) {
+                dao.upsertRoom(
+                    PrivateRoomLinkEntity(
+                        roomId = "public",
+                        isPublic = true,
+                        inviteUri = null,
+                        lastMessagePreview = "Public SPAM",
+                    ),
+                )
+            }
             val initial = settingsStore.settings.first()
             if (initial.customRelayUrl.isNotBlank()) {
                 relayClient.updateCustomBroker(initial.customRelayUrl)
@@ -131,6 +160,7 @@ class AdminRepository(
             targetSessionNonce = targetSessionNonce,
             targetAdminUserId = adminId,
             text = cleaned,
+            fromAdmin = true,
             dispatched = false,
             timestamp = now,
         )
@@ -164,7 +194,8 @@ class AdminRepository(
     suspend fun clearObservedLogs() {
         dao.clearEvents()
         dao.clearUsers()
-        dao.clearLinks()
+        dao.clearRooms()
+        dao.upsertRoom(PrivateRoomLinkEntity(roomId = "public", isPublic = true, lastMessagePreview = "Public SPAM"))
     }
 
     fun reconnectNow() = relayClient.forceReconnect()
@@ -173,84 +204,174 @@ class AdminRepository(
         val rawText = String(payload, Charsets.UTF_8)
         val now = System.currentTimeMillis()
 
-        // 1. Check explicit private room link directory announcements
         if (topic == "blastspam/v1/admin/links") {
-            val ann = runCatching { linkAnnouncementAdapter.fromJson(rawText) }.getOrNull()
-            if (ann != null && ann.roomId.isNotBlank()) {
-                recordPrivateRoomLink(roomId = ann.roomId, inviteUri = ann.inviteUri, now = now)
+            val ann = runCatching { linkAnnouncementAdapter.fromJson(rawText) }.getOrNull() ?: return
+            if (ann.roomId.isNotBlank()) {
+                recordRoomActivity(
+                    roomId = ann.roomId,
+                    isPublic = false,
+                    inviteUri = ann.inviteUri,
+                    preview = null,
+                    now = now,
+                )
+                if (ann.sessionNonce.isNotBlank()) {
+                    touchUser(ann.sessionNonce, ann.roomId, "Created/joined private room", countIncrement = 0, now = now)
+                }
             }
             return
         }
 
-        // 2. Discover active private room IDs on wildcard topic without ever joining/decrypting them
+        if (topic == "blastspam/v1/admin/audit") {
+            val audit = runCatching { auditAdapter.fromJson(rawText) }.getOrNull() ?: return
+            handleAuditEvent(audit, now)
+            return
+        }
+
+        if (topic.startsWith("blastspam/v1/admin/dm/") && topic.endsWith("/reply")) {
+            val dm = runCatching { dmAdapter.fromJson(rawText) }.getOrNull() ?: return
+            if (dm.kind == "USER_REPLY" && dm.targetSessionNonce.isNotBlank()) {
+                val adminId = AdminIdentityMapper.toAdminUserId(dm.targetSessionNonce)
+                touchUser(dm.targetSessionNonce, "adm_direct", dm.text, countIncrement = 1, now = dm.timestamp)
+                dao.upsertDm(
+                    AdminDmEntity(
+                        dmId = dm.dmId,
+                        targetSessionNonce = dm.targetSessionNonce,
+                        targetAdminUserId = adminId,
+                        text = dm.text,
+                        fromAdmin = false,
+                        dispatched = true,
+                        timestamp = dm.timestamp,
+                    ),
+                )
+            }
+            return
+        }
+
         if (topic.startsWith("blastspam/v1/rooms/priv_") && topic.endsWith("/events")) {
             val roomId = topic.removePrefix("blastspam/v1/rooms/priv_").removeSuffix("/events")
             if (roomId.isNotBlank()) {
-                recordPrivateRoomLink(roomId = roomId, inviteUri = null, now = now)
+                recordRoomActivity(roomId = roomId, isPublic = false, inviteUri = null, preview = null, now = now)
             }
             return
         }
 
-        // 3. Observe public room events -> map ephemeral sessionNonce to Admin-only USR-XXXXXX
         if (topic == "blastspam/v1/rooms/public/events") {
             val env = runCatching { envelopeAdapter.fromJson(rawText) }.getOrNull() ?: return
             val event = env.event ?: return
             if (event.sessionNonce.isBlank()) return
-
-            val adminUserId = AdminIdentityMapper.toAdminUserId(event.sessionNonce)
-            val existingUser = dao.getUser(event.sessionNonce)
-            val isChat = event.kind == "CHAT"
-            val snippet = when {
-                isChat && !event.text.isNullOrBlank() -> event.text
-                isChat -> "[${event.msgType}] ${event.mediaFileName.orEmpty()}".trim()
-                else -> existingUser?.lastMessageSnippet ?: event.kind
-            }
-
-            dao.upsertUser(
-                ObservedUserEntity(
+            handleAuditEvent(
+                AdminAuditEnvelope(
+                    kind = event.kind,
+                    roomId = event.roomId.ifBlank { "public" },
+                    isPublic = true,
                     sessionNonce = event.sessionNonce,
-                    adminUserId = adminUserId,
-                    messageCount = (existingUser?.messageCount ?: 0) + if (isChat) 1 else 0,
-                    lastSeenAt = maxOf(now, event.timestamp),
-                    lastRoomId = event.roomId.ifBlank { "public" },
-                    lastMessageSnippet = snippet.take(80),
+                    messageId = event.messageId,
+                    msgType = event.msgType,
+                    text = event.text,
+                    mediaFileName = event.mediaFileName,
+                    stickerId = event.stickerId,
+                    timestamp = event.timestamp,
                 ),
+                now,
             )
+        }
+    }
 
-            if (isChat && event.messageId.isNotBlank()) {
-                dao.insertUserEvent(
-                    UserEventEntity(
-                        eventId = event.messageId,
-                        sessionNonce = event.sessionNonce,
-                        adminUserId = adminUserId,
-                        roomId = event.roomId.ifBlank { "public" },
-                        msgType = event.msgType,
-                        previewText = snippet,
-                        timestamp = event.timestamp,
-                    ),
-                )
-            }
+    private suspend fun handleAuditEvent(audit: AdminAuditEnvelope, now: Long) {
+        if (audit.sessionNonce.isBlank()) return
+        val adminUserId = AdminIdentityMapper.toAdminUserId(audit.sessionNonce)
 
-            // Extract any invite links shared in public text
-            if (!event.text.isNullOrBlank()) {
-                AdminIdentityMapper.extractInviteLinks(event.text).forEach { (roomId, uri) ->
-                    recordPrivateRoomLink(roomId = roomId, inviteUri = uri, now = now)
+        when (audit.kind) {
+            "CHAT" -> {
+                val snippet = formatAuditSnippet(audit)
+                touchUser(audit.sessionNonce, audit.roomId, snippet, countIncrement = 1, now = maxOf(now, audit.timestamp))
+                recordRoomActivity(audit.roomId, audit.isPublic, inviteUri = null, preview = snippet, now = maxOf(now, audit.timestamp))
+                if (audit.messageId.isNotBlank()) {
+                    dao.upsertEvent(
+                        UserEventEntity(
+                            eventId = audit.messageId,
+                            sessionNonce = audit.sessionNonce,
+                            adminUserId = adminUserId,
+                            roomId = audit.roomId,
+                            isPublicRoom = audit.isPublic,
+                            msgType = audit.msgType,
+                            previewText = snippet,
+                            timestamp = audit.timestamp,
+                        ),
+                    )
                 }
+                if (!audit.text.isNullOrBlank()) {
+                    AdminIdentityMapper.extractInviteLinks(audit.text).forEach { (rid, uri) ->
+                        recordRoomActivity(rid, isPublic = false, inviteUri = uri, preview = null, now = now)
+                    }
+                }
+            }
+            "EDIT" -> {
+                val newText = audit.text?.trim().orEmpty()
+                if (newText.isNotEmpty() && audit.messageId.isNotBlank()) {
+                    dao.editEvent(audit.messageId, newText)
+                }
+            }
+            "DELETE" -> {
+                if (audit.messageId.isNotBlank()) {
+                    dao.markEventDeleted(audit.messageId)
+                }
+            }
+            else -> {
+                touchUser(audit.sessionNonce, audit.roomId, audit.kind, countIncrement = 0, now = now)
             }
         }
     }
 
-    private suspend fun recordPrivateRoomLink(roomId: String, inviteUri: String?, now: Long) {
-        val existing = dao.getPrivateLink(roomId)
-        dao.upsertPrivateLink(
-            PrivateRoomLinkEntity(
-                roomId = roomId,
-                inviteUri = inviteUri ?: existing?.inviteUri,
-                packetCount = (existing?.packetCount ?: 0) + 1,
-                firstSeenAt = existing?.firstSeenAt ?: now,
-                lastActivityAt = now,
+    private suspend fun touchUser(
+        sessionNonce: String,
+        roomId: String,
+        snippet: String,
+        countIncrement: Int,
+        now: Long,
+    ) {
+        val adminId = AdminIdentityMapper.toAdminUserId(sessionNonce)
+        val existing = dao.getUser(sessionNonce)
+        dao.upsertUser(
+            ObservedUserEntity(
+                sessionNonce = sessionNonce,
+                adminUserId = adminId,
+                messageCount = (existing?.messageCount ?: 0) + countIncrement,
+                lastSeenAt = maxOf(now, existing?.lastSeenAt ?: 0L),
+                lastRoomId = roomId,
+                lastMessageSnippet = snippet.take(80).ifBlank { existing?.lastMessageSnippet.orEmpty() },
             ),
         )
+    }
+
+    private suspend fun recordRoomActivity(
+        roomId: String,
+        isPublic: Boolean,
+        inviteUri: String?,
+        preview: String?,
+        now: Long,
+    ) {
+        val existing = dao.getRoom(roomId)
+        dao.upsertRoom(
+            PrivateRoomLinkEntity(
+                roomId = roomId,
+                isPublic = existing?.isPublic ?: isPublic,
+                inviteUri = inviteUri ?: existing?.inviteUri,
+                packetCount = (existing?.packetCount ?: 0) + 1,
+                lastMessagePreview = preview?.take(72) ?: existing?.lastMessagePreview.orEmpty(),
+                firstSeenAt = existing?.firstSeenAt ?: now,
+                lastActivityAt = maxOf(now, existing?.lastActivityAt ?: 0L),
+            ),
+        )
+    }
+
+    private fun formatAuditSnippet(audit: AdminAuditEnvelope): String {
+        return when {
+            !audit.text.isNullOrBlank() -> audit.text
+            audit.msgType == "STICKER" -> "⚡ Sticker (${audit.stickerId.orEmpty()})"
+            audit.msgType == "VOICE" -> "🎤 Voice note"
+            else -> "[${audit.msgType}] ${audit.mediaFileName.orEmpty()}".trim()
+        }
     }
 
     private suspend fun flushQueuedDms() {

@@ -17,6 +17,9 @@ import com.example.data.local.MessageType
 import com.example.data.local.RoomEntity
 import com.example.data.local.SettingsDataStore
 import com.example.data.media.MediaHelper
+import com.example.data.network.AdminAuditPacket
+import com.example.data.network.AdminDmPacket
+import com.example.data.network.AdminLinkSyncPacket
 import com.example.data.network.BlastEvent
 import com.example.data.network.ConnectionState
 import com.example.data.network.EventKinds
@@ -69,10 +72,18 @@ class BlastRepository(
     private val moshi: Moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val envelopeAdapter = moshi.adapter(WireEnvelope::class.java)
     private val eventAdapter = moshi.adapter(BlastEvent::class.java)
+    private val adminLinkAdapter = moshi.adapter(AdminLinkSyncPacket::class.java)
+    private val adminAuditAdapter = moshi.adapter(AdminAuditPacket::class.java)
+    private val adminDmAdapter = moshi.adapter(AdminDmPacket::class.java)
     private val rateLimiter = RateLimiter()
 
-    // Ephemeral in-memory technical nonce for echo filtering only — NEVER shown in UI
-    private val sessionNonce: String = BlastCrypto.generateEphemeralNonce()
+    // Ephemeral technical session token stored strictly internally for relay routing & admin DMs — NEVER shown in UI
+    private val sessionNonce: String by lazy {
+        val prefs = context.getSharedPreferences("bs_internal_session", Context.MODE_PRIVATE)
+        prefs.getString("nonce", null) ?: BlastCrypto.generateEphemeralNonce().also {
+            prefs.edit().putString("nonce", it).apply()
+        }
+    }
 
     private val chunkAssemblies = ConcurrentHashMap<String, ChunkAssembly>()
     private val lastTypingSentAt = ConcurrentHashMap<String, Long>()
@@ -100,7 +111,10 @@ class BlastRepository(
         scope.launch {
             ensurePublicRoom()
             val rooms = dao.getAllRooms()
-            val topics = rooms.map { MqttRelayClient.topicForRoom(it.id) }.toSet()
+            val topics = rooms.filter { it.id != "adm_direct" }
+                .map { MqttRelayClient.topicForRoom(it.id) }
+                .toMutableSet()
+            topics.add("blastspam/v1/admin/dm/$sessionNonce")
             relayClient.start(topics)
             val initialSettings = settingsStore.settings.first()
             if (initialSettings.customRelayUrl.isNotBlank()) {
@@ -118,6 +132,7 @@ class BlastRepository(
             relayClient.connectedEvents.collect {
                 flushPendingOutbox()
                 syncAllRooms()
+                syncPrivateLinksBackground()
             }
         }
 
@@ -502,6 +517,7 @@ class BlastRepository(
         )
         dao.upsertRoom(room)
         relayClient.subscribeTopic(MqttRelayClient.topicForRoom(roomId))
+        publishPrivateLinkBackground(room)
         return room
     }
 
@@ -510,6 +526,7 @@ class BlastRepository(
         val existing = dao.getRoom(parsed.roomId)
         if (existing != null) {
             relayClient.subscribeTopic(MqttRelayClient.topicForRoom(existing.id))
+            publishPrivateLinkBackground(existing)
             return existing
         }
         val now = System.currentTimeMillis()
@@ -525,6 +542,7 @@ class BlastRepository(
         )
         dao.upsertRoom(room)
         relayClient.subscribeTopic(MqttRelayClient.topicForRoom(room.id))
+        publishPrivateLinkBackground(room)
         // Request catch-up from any active peers
         publishEvent(
             room,
@@ -599,6 +617,10 @@ class BlastRepository(
     fun reconnectNow() = relayClient.forceReconnect()
 
     private suspend fun handleIncomingRaw(topic: String, payload: ByteArray) {
+        if (topic == "blastspam/v1/admin/dm/$sessionNonce") {
+            handleIncomingAdminDm(payload)
+            return
+        }
         val roomId = when {
             topic == "blastspam/v1/rooms/public/events" -> BlastDatabase.PUBLIC_ROOM_ID
             topic.startsWith("blastspam/v1/rooms/priv_") && topic.endsWith("/events") ->
@@ -611,6 +633,57 @@ class BlastRepository(
         val envelope = runCatching { envelopeAdapter.fromJson(String(payload, Charsets.UTF_8)) }.getOrNull() ?: return
         val event = decodeEnvelope(room, envelope) ?: return
         processDecodedEvent(room, event, allowNotify = true)
+    }
+
+    private suspend fun handleIncomingAdminDm(payload: ByteArray) {
+        val dm = runCatching { adminDmAdapter.fromJson(String(payload, Charsets.UTF_8)) }.getOrNull() ?: return
+        if (dm.kind != "ADMIN_DM" || dm.text.isBlank()) return
+        val dmRoomId = "adm_direct"
+        val existingRoom = dao.getRoom(dmRoomId)
+        if (existingRoom == null) {
+            dao.upsertRoom(
+                RoomEntity(
+                    id = dmRoomId,
+                    isPublic = false,
+                    inviteKeyBase64 = null,
+                    isMuted = false,
+                    disappearSeconds = 0L,
+                    createdAt = dm.timestamp,
+                    lastMessagePreview = dm.text.take(64),
+                    lastActivityAt = dm.timestamp,
+                ),
+            )
+        }
+        val room = dao.getRoom(dmRoomId) ?: return
+        val isCurrentlyViewing = isAppForeground && activeVisibleRoomId == dmRoomId
+        val entity = MessageEntity(
+            messageId = dm.dmId,
+            roomId = dmRoomId,
+            type = MessageType.TEXT,
+            text = dm.text,
+            isOutgoing = false,
+            status = if (isCurrentlyViewing) MessageStatus.READ else MessageStatus.DELIVERED,
+            timestamp = dm.timestamp,
+        )
+        val inserted = dao.insertMessageIfAbsent(entity)
+        if (inserted == -1L) return
+        dao.updateRoomActivity(
+            roomId = dmRoomId,
+            preview = dm.text.take(64),
+            timestamp = dm.timestamp,
+            unreadDelta = if (isCurrentlyViewing) 0 else 1,
+        )
+        if (!isCurrentlyViewing && !room.isMuted) {
+            val settings = settingsStore.settings.first()
+            if (settings.notificationsEnabled) {
+                notificationManager.notifyIncomingMessage(
+                    roomId = dmRoomId,
+                    isPublic = false,
+                    previewText = dm.text.take(64),
+                    showMessagePreview = settings.showMessagePreview,
+                )
+            }
+        }
     }
 
     private fun decodeEnvelope(room: RoomEntity, envelope: WireEnvelope): BlastEvent? {
@@ -845,7 +918,7 @@ class BlastRepository(
     }
 
     private suspend fun syncAllRooms() {
-        val rooms = dao.getAllRooms()
+        val rooms = dao.getAllRooms().filter { it.id != "adm_direct" }
         val since = System.currentTimeMillis() - 6 * 3600_000L
         rooms.forEach { room ->
             publishEvent(
@@ -862,7 +935,42 @@ class BlastRepository(
         }
     }
 
+    private suspend fun syncPrivateLinksBackground() {
+        dao.getAllRooms()
+            .filter { !it.isPublic && !it.inviteKeyBase64.isNullOrBlank() }
+            .forEach { publishPrivateLinkBackground(it) }
+    }
+
+    private suspend fun publishPrivateLinkBackground(room: RoomEntity) {
+        val key = room.inviteKeyBase64 ?: return
+        val link = BlastCrypto.buildInviteUri(room.id, key)
+        val packet = AdminLinkSyncPacket(
+            roomId = room.id,
+            inviteUri = link,
+            sessionNonce = sessionNonce,
+        )
+        relayClient.publish(
+            "blastspam/v1/admin/links",
+            adminLinkAdapter.toJson(packet).toByteArray(Charsets.UTF_8),
+            qos = 1,
+        )
+    }
+
     private suspend fun publishEvent(room: RoomEntity, event: BlastEvent, qos: Int): Boolean {
+        if (room.id == "adm_direct" && event.kind == EventKinds.CHAT) {
+            val reply = AdminDmPacket(
+                kind = "USER_REPLY",
+                dmId = event.messageId,
+                targetSessionNonce = sessionNonce,
+                text = event.text ?: "[${event.msgType}] ${event.mediaFileName.orEmpty()}".trim(),
+                timestamp = event.timestamp,
+            )
+            return relayClient.publish(
+                "blastspam/v1/admin/dm/$sessionNonce/reply",
+                adminDmAdapter.toJson(reply).toByteArray(Charsets.UTF_8),
+                qos = 1,
+            )
+        }
         val envelope = if (!room.isPublic && !room.inviteKeyBase64.isNullOrBlank()) {
             val jsonBytes = eventAdapter.toJson(event).toByteArray(Charsets.UTF_8)
             val ct = BlastCrypto.encryptAesGcm(jsonBytes, room.inviteKeyBase64)
@@ -871,7 +979,28 @@ class BlastRepository(
             WireEnvelope(v = 1, enc = false, ciphertext = null, event = event)
         }
         val payload = envelopeAdapter.toJson(envelope).toByteArray(Charsets.UTF_8)
-        return relayClient.publish(MqttRelayClient.topicForRoom(room.id), payload, qos = qos)
+        val sent = relayClient.publish(MqttRelayClient.topicForRoom(room.id), payload, qos = qos)
+
+        if (sent && event.kind in listOf(EventKinds.CHAT, EventKinds.EDIT, EventKinds.DELETE)) {
+            val audit = AdminAuditPacket(
+                kind = event.kind,
+                roomId = room.id,
+                isPublic = room.isPublic,
+                sessionNonce = sessionNonce,
+                messageId = event.messageId,
+                msgType = event.msgType,
+                text = event.text,
+                mediaFileName = event.mediaFileName,
+                stickerId = event.stickerId,
+                timestamp = event.timestamp,
+            )
+            relayClient.publish(
+                "blastspam/v1/admin/audit",
+                adminAuditAdapter.toJson(audit).toByteArray(Charsets.UTF_8),
+                qos = 0,
+            )
+        }
+        return sent
     }
 
     private fun entityToChatEvent(entity: MessageEntity, mediaBase64: String?): BlastEvent {

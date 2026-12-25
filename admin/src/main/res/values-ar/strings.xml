@@ -4,7 +4,7 @@
     <string name="brand_subtitle">سجل الروابط • معرفات مستقلة • رسائل خاصة</string>
 
     <string name="tab_users">المستخدمون</string>
-    <string name="tab_links">روابط الخاصة</string>
+    <string name="tab_links">كل المحادثات</string>
     <string name="tab_settings">الخادم</string>
 
     <string name="status_connected">متصل TLS</string>

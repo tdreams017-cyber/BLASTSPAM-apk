@@ -11,6 +11,7 @@ import com.example.admin.data.local.AdminDatabase
 import com.example.admin.data.local.AdminDmEntity
 import com.example.admin.data.local.ObservedUserEntity
 import com.example.admin.data.local.PrivateRoomLinkEntity
+import com.example.admin.data.local.UserEventEntity
 import com.example.admin.ui.AdminDashboardScreen
 import com.example.admin.ui.AdminViewModel
 import kotlinx.coroutines.flow.first
@@ -44,7 +45,7 @@ class AdminCoreTest {
     }
 
     @Test
-    fun `admin database stores isolated users, view-only links, and dms`() = runBlocking {
+    fun `admin database stores isolated users, rooms, full events, and two-way dms`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, AdminDatabase::class.java)
             .allowMainThreadQueries()
@@ -52,12 +53,39 @@ class AdminCoreTest {
         val dao = db.adminDao()
 
         dao.upsertUser(ObservedUserEntity(sessionNonce = "n1", adminUserId = "USR-112233", messageCount = 2))
-        dao.upsertPrivateLink(PrivateRoomLinkEntity(roomId = "roomXYZ12345678", inviteUri = "blastspam://join/roomXYZ12345678#key"))
-        dao.upsertDm(AdminDmEntity("dm1", "n1", "USR-112233", "Private admin notice", dispatched = false, timestamp = 1000L))
+        dao.upsertRoom(
+            PrivateRoomLinkEntity(
+                roomId = "roomXYZ12345678",
+                isPublic = false,
+                inviteUri = "blastspam://join/roomXYZ12345678#key",
+                packetCount = 1,
+                lastMessagePreview = "hello",
+            )
+        )
+        dao.upsertEvent(
+            UserEventEntity(
+                eventId = "ev1",
+                sessionNonce = "n1",
+                adminUserId = "USR-112233",
+                roomId = "roomXYZ12345678",
+                isPublicRoom = false,
+                msgType = "CHAT",
+                previewText = "secret message",
+                timestamp = 1000L,
+            )
+        )
+        dao.editEvent("ev1", "edited secret")
+        dao.upsertDm(AdminDmEntity("dm1", "n1", "USR-112233", "Private admin notice", fromAdmin = true, dispatched = false, timestamp = 1000L))
+        dao.upsertDm(AdminDmEntity("dm2", "n1", "USR-112233", "User reply", fromAdmin = false, dispatched = true, timestamp = 1001L))
 
         assertEquals(1, dao.observeUsers().first().size)
-        assertEquals(1, dao.observePrivateLinks().first().size)
-        assertEquals(1, dao.observeDmsForUser("n1").first().size)
+        assertEquals(1, dao.observeRooms().first().size)
+        val roomEvents = dao.observeRoomEvents("roomXYZ12345678").first()
+        assertEquals(1, roomEvents.size)
+        assertEquals("edited secret", roomEvents.first().previewText)
+        assertTrue(roomEvents.first().isEdited)
+        assertEquals(2, dao.observeDmsForUser("n1").first().size)
+        assertEquals(1, dao.getQueuedDms().size)
         db.close()
     }
 
