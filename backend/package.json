@@ -1,0 +1,13 @@
+{
+  "name": "blast-spam-relay",
+  "version": "1.0.0",
+  "description": "Zero-identity MQTT-over-WebSocket relay server for BLAST SPAM",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "aedes": "^0.51.3",
+    "ws": "^8.18.0"
+  }
+}

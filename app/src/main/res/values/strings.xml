@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">Blast Spam</string>
+    <string name="brand_title">BLAST SPAM</string>
+    <string name="brand_slogan">No Names. No IDs. Just SPAM.</string>
+    <string name="sender_spam">SPAM</string>
+
+    <string name="room_public_name">Public SPAM</string>
+    <string name="room_public_subtitle">Global anonymous live stream</string>
+    <string name="room_private_prefix">Private Ephemeral</string>
+    <string name="rooms_section_public">GLOBAL CHANNEL</string>
+    <string name="rooms_section_private">EPHEMERAL PRIVATE ROOMS</string>
+    <string name="rooms_empty_private">No private rooms active. Create an encrypted invite link or join one.</string>
+
+    <string name="status_connected">LIVE TLS</string>
+    <string name="status_connecting">CONNECTING</string>
+    <string name="status_reconnecting">RECONNECTING</string>
+    <string name="status_offline">OFFLINE QUEUE</string>
+
+    <string name="typing_spam">SPAM is typing…</string>
+    <string name="message_hint">Broadcast as SPAM…</string>
+    <string name="cd_send">Send message</string>
+    <string name="cd_attach">Attach media or file</string>
+    <string name="cd_voice">Record voice message</string>
+    <string name="cd_emoji">Emoji and stickers</string>
+    <string name="cd_rooms">Open rooms</string>
+    <string name="cd_settings">Open settings</string>
+    <string name="cd_room_options">Room options</string>
+    <string name="cd_close">Close</string>
+
+    <string name="action_reply">Reply</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete_everyone">Delete for everyone</string>
+    <string name="action_delete_local">Delete for me</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_copy">Copy text</string>
+    <string name="action_save">Save to device</string>
+    <string name="action_open_file">Open file</string>
+
+    <string name="msg_edited">(edited)</string>
+    <string name="msg_deleted">This SPAM message was wiped</string>
+    <string name="msg_forwarded">Forwarded SPAM</string>
+    <string name="msg_copied">Copied to clipboard</string>
+    <string name="msg_saved">Saved to device</string>
+    <string name="msg_rate_limited">Slow down — anti-flood active</string>
+
+    <string name="attach_photo">Photo</string>
+    <string name="attach_video">Video</string>
+    <string name="attach_file">File / Document</string>
+
+    <string name="private_create">New Private Room</string>
+    <string name="private_join">Join via Invite Link</string>
+    <string name="private_invite_link">Invite Link (E2EE)</string>
+    <string name="private_copy_invite">Copy Invite Link</string>
+    <string name="private_share_invite">Share Invite</string>
+    <string name="private_invite_hint">Paste blastspam://join/... or room link</string>
+    <string name="private_join_button">Join Room</string>
+    <string name="private_invalid_link">Invalid or incomplete invite link</string>
+    <string name="private_disappear_timer">Disappearing Messages</string>
+    <string name="private_leave_room">Leave &amp; Wipe Room</string>
+    <string name="private_mute_room">Mute Room</string>
+    <string name="private_unmute_room">Unmute Room</string>
+
+    <string name="timer_off">Off</string>
+    <string name="timer_30s">30 seconds</string>
+    <string name="timer_5m">5 minutes</string>
+    <string name="timer_1h">1 hour</string>
+    <string name="timer_24h">24 hours</string>
+
+    <string name="settings_title">BLAST SPAM Settings</string>
+    <string name="settings_notifications">Enable Notifications</string>
+    <string name="settings_notifications_desc">Alert on incoming SPAM messages</string>
+    <string name="settings_preview">Show Message Preview</string>
+    <string name="settings_preview_desc">Hide content on lock screen when off</string>
+    <string name="settings_relay">Transport Relay (WSS)</string>
+    <string name="settings_relay_reset">Reset Default Free Cluster</string>
+    <string name="settings_language">App Language</string>
+    <string name="settings_clear_public">Clear Public Cache</string>
+
+    <string name="notif_channel_name">SPAM Messages</string>
+    <string name="notif_channel_desc">Anonymous real-time messages from SPAM</string>
+    <string name="notif_hidden_body">New anonymous SPAM message</string>
+    <string name="notif_private_title">SPAM • Private</string>
+
+    <string name="voice_recording">Recording SPAM voice…</string>
+    <string name="voice_permission_needed">Microphone permission is needed to record voice messages</string>
+    <string name="empty_chat_title">Zero Identity. Live Stream.</string>
+    <string name="empty_chat_subtitle">Every message here arrives and sends as SPAM. Send the first pulse.</string>
+    <string name="tab_emojis">Emojis</string>
+    <string name="tab_stickers">SPAM Stickers</string>
+    <string name="forward_to_title">Forward as SPAM to…</string>
+</resources>

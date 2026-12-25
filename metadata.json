@@ -1,0 +1,6 @@
+{
+  "name": "Blast Spam",
+  "description": "BLAST SPAM — Anonymous real-time messaging app. No Names. No IDs. Just SPAM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

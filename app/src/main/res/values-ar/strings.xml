@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">Blast Spam</string>
+    <string name="brand_title">BLAST SPAM</string>
+    <string name="brand_slogan">No Names. No IDs. Just SPAM.</string>
+    <string name="sender_spam">SPAM</string>
+
+    <string name="room_public_name">المحادثة العامة</string>
+    <string name="room_public_subtitle">غرفة البث الفوري المجهول للجميع</string>
+    <string name="room_private_prefix">غرفة خاصة مؤقتة</string>
+    <string name="rooms_section_public">الغرفة العامة</string>
+    <string name="rooms_section_private">المحادثات الخاصة المؤقتة</string>
+    <string name="rooms_empty_private">لا توجد محادثات خاصة بعد. أنشئ رابط دعوة مشفر أو انضم عبر رابط.</string>
+
+    <string name="status_connected">متصل TLS</string>
+    <string name="status_connecting">جاري الاتصال</string>
+    <string name="status_reconnecting">إعادة الاتصال</string>
+    <string name="status_offline">وضع عدم الاتصال</string>
+
+    <string name="typing_spam">SPAM يكتب الآن…</string>
+    <string name="message_hint">أرسل رسالة باسم SPAM…</string>
+    <string name="cd_send">إرسال</string>
+    <string name="cd_attach">إرفاق وسائط أو ملف</string>
+    <string name="cd_voice">تسجيل رسالة صوتية</string>
+    <string name="cd_emoji">الرموز والملصقات</string>
+    <string name="cd_rooms">فتح الغرف</string>
+    <string name="cd_settings">الإعدادات</string>
+    <string name="cd_room_options">خيارات الغرفة</string>
+    <string name="cd_close">إغلاق</string>
+
+    <string name="action_reply">رد</string>
+    <string name="action_edit">تعديل</string>
+    <string name="action_delete_everyone">حذف للجميع</string>
+    <string name="action_delete_local">حذف لدي</string>
+    <string name="action_forward">إعادة توجيه</string>
+    <string name="action_copy">نسخ النص</string>
+    <string name="action_save">حفظ على الجهاز</string>
+    <string name="action_open_file">فتح الملف</string>
+
+    <string name="msg_edited">(تم التعديل)</string>
+    <string name="msg_deleted">تم مسح رسالة SPAM هذه</string>
+    <string name="msg_forwarded">رسالة SPAM مُعادة التوجيه</string>
+    <string name="msg_copied">تم نسخ النص</string>
+    <string name="msg_saved">تم الحفظ على الجهاز</string>
+    <string name="msg_rate_limited">تمهل قليلاً — الحماية من الإغراق مفعلة</string>
+
+    <string name="attach_photo">صورة</string>
+    <string name="attach_video">فيديو</string>
+    <string name="attach_file">ملف / مستند</string>
+
+    <string name="private_create">محادثة خاصة جديدة</string>
+    <string name="private_join">انضمام عبر رابط دعوة</string>
+    <string name="private_invite_link">رابط الدعوة المشفر (E2EE)</string>
+    <string name="private_copy_invite">نسخ رابط الدعوة</string>
+    <string name="private_share_invite">مشاركة الرابط</string>
+    <string name="private_invite_hint">الصق رابط blastspam://join/... أو رابط الدعوة</string>
+    <string name="private_join_button">دخول الغرفة</string>
+    <string name="private_invalid_link">رابط الدعوة غير صالح أو ناقص</string>
+    <string name="private_disappear_timer">الرسائل ذاتية الاختفاء</string>
+    <string name="private_leave_room">مغادرة وحذف المحادثة</string>
+    <string name="private_mute_room">كتم الغرفة</string>
+    <string name="private_unmute_room">إلغاء كتم الغرفة</string>
+
+    <string name="timer_off">متوقف</string>
+    <string name="timer_30s">30 ثانية</string>
+    <string name="timer_5m">5 دقائق</string>
+    <string name="timer_1h">ساعة واحدة</string>
+    <string name="timer_24h">24 ساعة</string>
+
+    <string name="settings_title">إعدادات BLAST SPAM</string>
+    <string name="settings_notifications">تفعيل الإشعارات</string>
+    <string name="settings_notifications_desc">التنبيه عند وصول رسائل SPAM جديدة</string>
+    <string name="settings_preview">معاينة محتوى الرسالة</string>
+    <string name="settings_preview_desc">إخفاء نص الرسالة في الإشعارات عند التعطيل</string>
+    <string name="settings_relay">خادم النقل (WSS)</string>
+    <string name="settings_relay_reset">استعادة الخادم المجاني الافتراضي</string>
+    <string name="settings_language">لغة التطبيق</string>
+    <string name="settings_clear_public">مسح ذاكرة الغرفة العامة</string>
+
+    <string name="notif_channel_name">رسائل SPAM</string>
+    <string name="notif_channel_desc">إشعارات المراسلة الفورية المجهولة من SPAM</string>
+    <string name="notif_hidden_body">رسالة SPAM مجهولة جديدة</string>
+    <string name="notif_private_title">SPAM • خاصة</string>
+
+    <string name="voice_recording">جاري تسجيل صوت SPAM…</string>
+    <string name="voice_permission_needed">يلزم إذن الميكروفون لتسجيل الرسائل الصوتية</string>
+    <string name="empty_chat_title">بلا هوية. بث فوري مباشر.</string>
+    <string name="empty_chat_subtitle">جميع الرسائل هنا تُرسل وتصل باسم SPAM فقط. أرسل أول نبضة.</string>
+    <string name="tab_emojis">الرموز</string>
+    <string name="tab_stickers">ملصقات SPAM</string>
+    <string name="forward_to_title">إعادة توجيه باسم SPAM إلى…</string>
+</resources>
