@@ -1,0 +1,42 @@
+<resources>
+    <string name="app_name">Blast Admin</string>
+    <string name="brand_admin">إدارة BLAST SPAM</string>
+    <string name="brand_subtitle">سجل الروابط • معرفات مستقلة • رسائل خاصة</string>
+
+    <string name="tab_users">المستخدمون</string>
+    <string name="tab_links">روابط الخاصة</string>
+    <string name="tab_settings">الخادم</string>
+
+    <string name="status_connected">متصل TLS</string>
+    <string name="status_connecting">جاري الاتصال</string>
+    <string name="status_reconnecting">إعادة الاتصال</string>
+    <string name="status_offline">غير متصل</string>
+
+    <string name="users_empty">لم يتم رصد مستخدمين بعد. تظهر الجلسات تلقائياً فور وصول الرسائل عبر الشبكة.</string>
+    <string name="links_empty">لم يتم رصد روابط محادثات خاصة بعد. تظهر هنا الروابط فقط دون إمكانية الدخول إليها.</string>
+
+    <string name="links_readonly_banner">عرض الروابط فقط — لا يمكن للإدارة الدخول أو قراءة محتوى المحادثات الخاصة.</string>
+    <string name="links_copy">نسخ الرابط</string>
+    <string name="links_copied">تم نسخ رابط الدعوة</string>
+    <string name="links_room_id">معرف الغرفة</string>
+    <string name="links_full_uri">رابط الدعوة الكامل</string>
+    <string name="links_key_missing">غرفة مشفرة نشطة (مفتاح الدعوة محفوظ لدى الطرفين فقط)</string>
+
+    <string name="user_admin_id">معرف الإدارة</string>
+    <string name="user_messages_count">الرسائل</string>
+    <string name="user_last_seen">آخر ظهور</string>
+    <string name="user_rooms">الغرف المرصودة</string>
+    <string name="user_activity_log">سجل رسائل هذا المستخدم</string>
+    <string name="user_dm_title">إرسال رسالة خاصة إلى %1$s</string>
+    <string name="user_dm_hint">اكتب رسالة خاصة موجّهة لهذا المستخدم…</string>
+    <string name="user_dm_send">إرسال رسالة خاصة</string>
+    <string name="user_dm_history">الرسائل الخاصة المرسلة</string>
+    <string name="user_dm_sent_badge">تم الإرسال عبر الخادم</string>
+    <string name="user_dm_queued_badge">بانتظار الاتصال</string>
+
+    <string name="settings_relay">عنوان خادم النقل (WSS)</string>
+    <string name="settings_relay_reset">استعادة الخادم المجاني الافتراضي</string>
+    <string name="settings_clear_logs">مسح السجلات المحلية</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_note">يبقى تطبيق المستخدم بلا أي هوية؛ المعرفات الخاصة (USR-XXXXXX) موجودة داخل تطبيق الإدارة فقط.</string>
+</resources>

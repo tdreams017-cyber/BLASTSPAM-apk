@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Blast Spam"
 
-include(":app")
+include(":app", ":admin")

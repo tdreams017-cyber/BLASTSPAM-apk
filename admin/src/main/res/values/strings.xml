@@ -1,0 +1,42 @@
+<resources>
+    <string name="app_name">Blast Admin</string>
+    <string name="brand_admin">BLAST SPAM ADMIN</string>
+    <string name="brand_subtitle">Links Directory • Isolated User IDs • Direct Dispatch</string>
+
+    <string name="tab_users">Users</string>
+    <string name="tab_links">Private Links</string>
+    <string name="tab_settings">Relay</string>
+
+    <string name="status_connected">LIVE TLS</string>
+    <string name="status_connecting">CONNECTING</string>
+    <string name="status_reconnecting">RECONNECTING</string>
+    <string name="status_offline">OFFLINE</string>
+
+    <string name="users_empty">No active users observed yet. Live sessions appear automatically as packets arrive.</string>
+    <string name="links_empty">No private room links detected yet. Links shared on the network or registered by clients appear here (view-only, cannot join).</string>
+
+    <string name="links_readonly_banner">VIEW-ONLY DIRECTORY — Admin cannot enter or decrypt private rooms.</string>
+    <string name="links_copy">Copy Link</string>
+    <string name="links_copied">Invite link copied</string>
+    <string name="links_room_id">Room Token</string>
+    <string name="links_full_uri">Full Invite Link</string>
+    <string name="links_key_missing">Encrypted room active (E2EE invite link held privately on sender device)</string>
+
+    <string name="user_admin_id">Admin ID</string>
+    <string name="user_messages_count">Messages</string>
+    <string name="user_last_seen">Last active</string>
+    <string name="user_rooms">Observed Rooms</string>
+    <string name="user_activity_log">User Activity Stream</string>
+    <string name="user_dm_title">Send Private Message to %1$s</string>
+    <string name="user_dm_hint">Type a direct private message to this user…</string>
+    <string name="user_dm_send">Send Private DM</string>
+    <string name="user_dm_history">Direct Messages Sent</string>
+    <string name="user_dm_sent_badge">Dispatched via Relay</string>
+    <string name="user_dm_queued_badge">Queued (Offline)</string>
+
+    <string name="settings_relay">MQTT-over-WSS Relay Endpoint</string>
+    <string name="settings_relay_reset">Reset Default Free Cluster</string>
+    <string name="settings_clear_logs">Clear Observed Telemetry</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_note">User app remains zero-identity; Admin IDs (USR-XXXXXX) exist strictly inside this Admin app.</string>
+</resources>
